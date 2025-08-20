@@ -1,0 +1,283 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  INSTRUCTOR
+  STUDENT
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING
+}
+
+enum Level {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  SUSPENDED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  DROPPED
+  SUSPENDED
+}
+
+model User {
+  id        String  @id @default(cuid())
+  email     String  @unique
+  clerkId   String? @unique
+  
+  firstName String
+  lastName  String
+  bio       String? @db.Text
+  phone     String?
+  
+  profileImage String?
+  coverImage   String?
+  
+  password     String?
+  emailVerified DateTime?
+  lastLogin    DateTime?
+  loginAttempts Int      @default(0)
+  
+  role        UserRole   @default(STUDENT)
+  status      UserStatus @default(PENDING)
+  permissions String[]   @default([])
+  isActive    Boolean    @default(true)
+  
+  metadata    Json?
+  preferences Json?
+  
+  country     String?
+  city        String?
+  timezone    String?
+  language    String     @default("es")
+  
+  instructorCourses Course[]         @relation("InstructorCourses")
+  enrollments      Enrollment[]
+  lessonProgress   LessonProgress[]
+  courseReviews    CourseReview[]
+  
+  stores           Store[]          @relation("StoreOwner")
+  subscriptions    UserSubscription[]
+  
+  emailNotifications    Boolean @default(true)
+  pushNotifications     Boolean @default(true)
+  marketingEmails       Boolean @default(false)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+  
+  @@map("User")
+}
+
+model Course {
+  id          String @id @default(cuid())
+  title       String
+  description String? @db.Text
+  slug        String @unique
+  thumbnail   String?
+  price       Decimal? @db.Decimal(10, 2)
+  duration    Int?
+  level       Level @default(BEGINNER)
+  status      CourseStatus @default(DRAFT)
+  tags        String[]
+  language    String @default("es")
+  
+  instructorId String
+  instructor   User @relation("InstructorCourses", fields: [instructorId], references: [id])
+  
+  lessons     Lesson[]
+  enrollments Enrollment[]
+  reviews     CourseReview[]
+  
+  studentsCount Int @default(0)
+  rating        Float @default(0)
+  reviewsCount  Int @default(0)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  publishedAt DateTime?
+  
+  @@map("courses")
+}
+
+model Lesson {
+  id               String @id @default(cuid())
+  title            String
+  description      String? @db.Text
+  slug             String
+  order            Int
+  duration         Int?
+  
+  bunnyVideoId     String?
+  bunnyLibraryId   String?
+  bunnyThumbnail   String?
+  bunnyPlaybackUrl String?
+  
+  content          String? @db.Text
+  resources        Json?
+  
+  isPreview        Boolean @default(false)
+  isRequired       Boolean @default(true)
+  
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress LessonProgress[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@unique([courseId, slug])
+  @@map("lessons")
+}
+
+model Enrollment {
+  id       String @id @default(cuid())
+  status   EnrollmentStatus @default(ACTIVE)
+  progress Float @default(0)
+  
+  userId   String
+  user     User @relation(fields: [userId], references: [id])
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id])
+  
+  completedLessons Int @default(0)
+  totalLessons     Int @default(0)
+  lastAccessedAt   DateTime?
+  completedAt      DateTime?
+  
+  enrolledAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  
+  @@unique([userId, courseId])
+  @@map("enrollments")
+}
+
+model LessonProgress {
+  id             String @id @default(cuid())
+  progress       Float @default(0)
+  watchedSeconds Int @default(0)
+  isCompleted    Boolean @default(false)
+  lastPosition   Int @default(0)
+  
+  userId   String
+  user     User @relation(fields: [userId], references: [id])
+  lessonId String
+  lesson   Lesson @relation(fields: [lessonId], references: [id])
+  
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+  updatedAt   DateTime @updatedAt
+  
+  @@unique([userId, lessonId])
+  @@map("lesson_progress")
+}
+
+model CourseReview {
+  id      String @id @default(cuid())
+  rating  Int
+  comment String? @db.Text
+  
+  userId   String
+  user     User @relation(fields: [userId], references: [id])
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id])
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@unique([userId, courseId])
+  @@map("course_reviews")
+}
+
+model Store {
+  id          String @id @default(cuid())
+  name        String
+  description String?
+  slug        String @unique
+  logo        String?
+  banner      String?
+  
+  ownerId String
+  owner   User @relation("StoreOwner", fields: [ownerId], references: [id])
+  
+  products Product[]
+  
+  address     String?
+  city        String?
+  department  String?
+  coordinates Json?
+  
+  phone       String?
+  email       String?
+  website     String?
+  socialMedia Json?
+  
+  isActive    Boolean @default(true)
+  isVerified  Boolean @default(false)
+  settings    Json?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("Store")
+}
+
+model Product {
+  id          String @id @default(cuid())
+  name        String
+  description String? @db.Text
+  price       Decimal @db.Decimal(10, 2)
+  images      String[] @default([])
+  category    String?
+  tags        String[] @default([])
+  
+  stock       Int @default(0)
+  isAvailable Boolean @default(true)
+  
+  storeId String
+  store   Store @relation(fields: [storeId], references: [id])
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("Product")
+}
+
+model UserSubscription {
+  id     String @id @default(cuid())
+  type   String
+  status String
+  
+  userId String
+  user   User @relation(fields: [userId], references: [id])
+  
+  startDate DateTime
+  endDate   DateTime?
+  price     Decimal? @db.Decimal(10, 2)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("UserSubscription")
+}
